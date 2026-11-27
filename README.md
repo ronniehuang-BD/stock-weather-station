@@ -44,6 +44,14 @@ ETF 類型可填：`市值型`、`高股息`、`主動式`、`主動收益`、`�
 
 ETF 折溢價和資金流向從開始執行那天起累積，前幾天資料會比較少。
 
+## 輿情（KEYPO）
+
+- 由 Claude 的排程任務執行：每個交易日早上先詢問要不要更新，回覆「更新」才會查詢，用來控制使用額度。
+- 查詢自選清單（`config/watchlist.json`）裡每一檔近 7 天的聲量與正負面，寫入 `data/buzz.json`。
+- 關鍵字規則在 `config/keywords.json`：ETF 預設用「代號|名稱」，股票預設只用「名稱」；要調整某一檔就加在 `override`。
+- 「話題升溫」：最新一天的聲量超過前 6 天平均 2 倍。
+- 股票的「網路風向」分數：正負比（正面 ÷ 負面）≥ 1.3 為 +1，≤ 0.7 為 −1。
+
 ## 檔案說明
 
 ```
@@ -54,6 +62,9 @@ scripts/fetch_data.py          抓資料程式（只用 Python 標準函式庫�
 data/data.json                 每天產生的資料，網頁讀這個檔
 data/directory.json            全市場上市櫃股票與 ETF 名錄
 data/history.json              ETF 折溢價與發行單位的歷史紀錄
+data/buzz.json                 輿情資料（KEYPO）
+config/keywords.json           輿情查詢關鍵字
+scripts/build_buzz.py          把 KEYPO 查詢結果整理成 buzz.json
 .github/workflows/update.yml   排程：抓資料 → 存檔 → 發布網頁
 ```
 
@@ -69,5 +80,5 @@ data/history.json              ETF 折溢價與發行單位的歷史紀錄
 - 走勢：收盤價在 20 日均線上方 +1，下方 −1
 - 大戶動向：外資＋投信近 5 日淨買賣，明顯買超 +1、明顯賣超 −1
 - 公司賺錢：月營收年增率 > 10% 為 +1，< 0% 為 −1
-- 網路風向：尚未接入（之後接 KEYPO）
+- 網路風向：近 7 天正負比 ≥ 1.3 為 +1，≤ 0.7 為 −1
 - 加總 ≥ 2 為晴（偏多），≤ −2 為小雨（偏空），其餘多雲（中性）

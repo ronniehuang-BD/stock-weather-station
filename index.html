@@ -170,7 +170,7 @@ section[hidden]{display:none}
   <div class="detail" id="stock-detail"></div>
 </section>
 <section id="v-buzz" hidden>
-  <p class="legend">自選清單近 7 天的網路討論量（最右一根是今天）與正負面比例。今天聲量超過前 6 天平均 2 倍會標「話題升溫」。正式版改接 KEYPO。</p>
+  <p class="legend" id="buzz-legend">自選清單近 7 天的網路討論量（最右一根是最新一天）與正負面比例。最新一天的聲量超過前 6 天平均 2 倍，會標「話題升溫」。</p>
   <div class="buzz" id="buzz"></div>
 </section>
 <section id="v-explore" hidden>
@@ -209,8 +209,8 @@ section[hidden]{display:none}
 <div class="sheet" id="sheet" hidden role="dialog" aria-live="polite"><button class="btn sm" id="close">關閉</button><h3 id="sh-t"></h3><p id="sh-d"></p><p id="sh-e" class="dim"></p></div>
 <script>
 const getJ=u=>window.fetch?fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null);
-Promise.all([getJ('data/data.json'),getJ('data/directory.json')]).then(([j,d])=>start(j,d));
-function start(J,D){
+Promise.all([getJ('data/data.json'),getJ('data/directory.json'),getJ('data/buzz.json')]).then(([j,d,b])=>start(j,d,b));
+function start(J,D,B){
 const REAL=!!(J&&J.items&&J.items.length);
 const WORDS={
 '淨值':['ETF 實際的價值，也就是它手上股票加起來值多少錢。','像便當成本 80 元，這就是它的「淨值」。'],
@@ -232,6 +232,7 @@ const WORDS={
 '掩護性買權':['持有股票的同時，賣出買權收「權利金」，拿來配息。代價是大漲時會少賺一段。','00406A 就是用這個方式提高配息。'],
 '月營收年增率':['這個月營收和去年同月比，成長或衰退多少。','年增 20%：今年 10 月比去年 10 月多 2 成營收。'],
 '聲量':['網路上提到這檔股票的文章、留言數量。突然暴增代表話題升溫。','聲量升溫不等於會漲，要看正面還是負面。'],
+'正負比':['正面文章數 ÷ 負面文章數。大於 1 代表正面討論比較多。','正負比 1.5：大約每 2 篇負面，就有 3 篇正面。'],
 '定期定額':['每個月固定日期、固定金額買進，不用猜高低點。','每月 5 日自動買 3,000 元的 0050。']
 };
 const T=w=>`<button class="term" data-t="${w}">${w}</button>`;
@@ -306,6 +307,9 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const ALL={};
 if(REAL)J.items.forEach(r=>{const x=fromData(r);if(x){x.name=esc(x.name);if(x.type)x.type=esc(x.type);x.ind=esc(x.ind);x.id=esc(x.id);ALL[x.id]=x}});
 else{CAT_E.forEach(o=>ALL[o.id]=build(o,true));CAT_S.forEach(o=>ALL[o.id]=build(o,false))}
+const BUZZ=REAL&&B&&B.items&&typeof B.items==='object';
+if(BUZZ)Object.keys(B.items).forEach(id=>{const x=ALL[id],r=B.items[id];if(!x||!r||!Array.isArray(r.v)||r.v.length<2)return;const v=r.v.map(Number),pos=+r.pos||0,neu=+r.neu||0,neg=+r.neg||0,tot=pos+neu+neg||1,prev=v.slice(0,-1),avg=sum(prev)/prev.length;
+ x.bz={v,hot:avg>0&&v[v.length-1]>avg*2,ratio:avg>0?v[v.length-1]/avg:null,p:Math.round(pos/tot*100),ng:Math.round(neg/tot*100),pn:neg?pos/neg:null,kw:esc(r.kw||''),total:sum(v)};x.bz.nu=100-x.bz.p-x.bz.ng});
 const zh=v=>Math.abs(v)>=10000?(Math.abs(v)/10000).toFixed(1)+' 萬張':fi(v)+' 張';
 const na='—';
 const etfWx=(x,y)=>{const pr=x.prem??0,prem=y?pr-(x.dp||0):pr,pos=y?x.posY:x.pos;if(x.type==='槓桿型'||x.type==='反向型')return 'storm';if(prem>1)return 'rain';if(pos>.85)return 'cloud';return 'sun'};
@@ -329,13 +333,13 @@ Object.values(ALL).forEach(x=>{
  }else{
   const ratio=x.net5/Math.max(1,sum(x.f.slice(15).map(Math.abs))+sum(x.t.slice(15).map(Math.abs)));
   const tr=x.last>x.ma20?1:-1,trY=x.s[x.s.length-2]>x.ma[x.s.length-2]?1:-1;
-  const big=ratio>.3?1:ratio<-.3?-1:0,rev=x.yoy==null?0:x.yoy>10?1:x.yoy<0?-1:0,bz=x.pp==null?0:x.pp>=60?1:x.pp<45?-1:0;
+  const big=ratio>.3?1:ratio<-.3?-1:0,rev=x.yoy==null?0:x.yoy>10?1:x.yoy<0?-1:0,bz=x.bz&&x.bz.pn!=null?(x.bz.pn>=1.3?1:x.bz.pn<=.7?-1:0):x.pp==null?0:x.pp>=60?1:x.pp<45?-1:0;
   const tTr=tr>0?'股價在 20 日均線之上，短期走勢偏強。':'股價在 20 日均線之下，短期走勢偏弱。';
   x.f4=[
    ['走勢',T('均線'),tr,tTr],
    ['大戶動向',T('三大法人'),big,`外資＋投信近 5 日合計${x.net5>=0?'買超':'賣超'} ${fi(x.net5)} 張。`],
    ['公司賺錢',T('月營收年增率'),rev,x.yoy==null?'營收資料暫缺。':`最新月營收比去年同期${x.yoy>=0?'成長':'衰退'} ${Math.abs(x.yoy)}%。`],
-   ['網路風向',T('聲量'),bz,x.pp==null?'輿情尚未接入（之後接 KEYPO）。':`網路討論正面占 ${x.pp}%。`]];
+   ['網路風向',T('聲量'),bz,x.bz&&x.bz.pn!=null?`近 7 天${T('正負比')} ${x.bz.pn.toFixed(2)}（正面 ${x.bz.p}%、負面 ${x.bz.ng}%），${x.bz.pn>=1.3?'正面討論明顯較多':x.bz.pn<=.7?'負面討論明顯較多':'正負面差不多'}。`:x.pp!=null?`網路討論正面占 ${x.pp}%。`:REAL?'這檔還沒有輿情資料（下次更新輿情時加入）。':'輿情尚未接入。']];
   x.score=sum(x.f4.map(a=>a[2]));const sY=x.score-tr+trY;
   const w=s=>s>=2?'sun':s<=-2?'rain':'cloud';x.wx=w(x.score);x.wxY=w(sY);
   x.wl={sun:'晴・偏多',cloud:'多雲・中性',rain:'小雨・偏空'}[x.wx];
@@ -450,19 +454,21 @@ function renderFocus(){
  document.getElementById('focus-cards').innerHTML=pick.length?pick.map(([x,w])=>card(x,'',w)).join(''):'<p class="dim">清單是空的，到「自選管理」加入吧。</p>';
 }
 function renderBuzz(){
- if(REAL){document.getElementById('buzz').innerHTML='<div class="box"><h3>輿情尚未接入</h3><p style="margin:0">下一階段接上 KEYPO 後，這裡會顯示自選清單的聲量與正負面比例，「今日焦點」也會加入「話題升溫」條件。</p></div>';return}
- document.getElementById('buzz').innerHTML=wl.etf.concat(wl.stock).filter(i=>ALL[i]).map(i=>{const x=ALL[i],b=x.bz,m=Math.max(...b.v);
-  return `<div class="bz"><div><b>${x.name}</b> <span class="dim" style="font-size:14px">${x.id}</span>${b.hot?'<span class="hot-tag">話題升溫</span>':''}</div><div class="spark${b.hot?' hot':''}">${b.v.map(h=>`<span style="height:${(h/m*100).toFixed(0)}%"></span>`).join('')}</div><div><div class="senti"><b style="width:${b.p}%;background:#ff8f8f"></b><b style="width:${b.nu}%;background:#5b5475"></b><b style="width:${b.ng}%;background:#3ddc97"></b></div><div class="sl">正面 ${b.p}%　中立 ${b.nu}%　負面 ${b.ng}%</div></div></div>`}).join('');
+ if(REAL&&!BUZZ){document.getElementById('buzz').innerHTML='<div class="box"><h3>輿情尚未接入</h3><p style="margin:0">還沒有輿情資料。更新輿情後，這裡會顯示自選清單的聲量與正負面比例。</p></div>';return}
+ if(BUZZ){const rg=(B.range||[]).map(d=>String(d).slice(5).replace('-','/'));document.getElementById('buzz-legend').textContent=`${rg.length===2?rg[0]+'～'+rg[1]+' ':''}每天的網路討論量（最右一根是最新一天）與正負面比例，來源：${B.source||'KEYPO'}，數字為估計值。最新一天的聲量超過前 6 天平均 2 倍，會標「話題升溫」。`}
+ const ids=wl.etf.concat(wl.stock).filter(i=>ALL[i]),miss=ids.filter(i=>!ALL[i].bz).map(i=>`${ALL[i].name} ${i}`);
+ document.getElementById('buzz').innerHTML=ids.filter(i=>ALL[i].bz).map(i=>{const x=ALL[i],b=x.bz,m=Math.max(...b.v,1);
+  return `<div class="bz"><div><b>${x.name}</b> <span class="dim" style="font-size:14px">${x.id}</span>${b.hot?'<span class="hot-tag">話題升溫</span>':''}</div><div class="spark${b.hot?' hot':''}">${b.v.map(h=>`<span style="height:${(h/m*100).toFixed(0)}%"></span>`).join('')}</div><div><div class="senti"><b style="width:${b.p}%;background:#ff8f8f"></b><b style="width:${b.nu}%;background:#5b5475"></b><b style="width:${b.ng}%;background:#3ddc97"></b></div><div class="sl">正面 ${b.p}%　中立 ${b.nu}%　負面 ${b.ng}%${b.pn!=null?`　正負比 ${b.pn.toFixed(2)}`:''}</div>${b.kw?`<div class="sl">關鍵字：${b.kw}</div>`:''}</div></div>`}).join('')+(miss.length?`<p class="note">還沒有輿情資料：${miss.join('、')}。下次更新輿情時會一起查。</p>`:'');
 }
 const ex={k:'etf',type:'全部',sort:'tv'};
-const EXS={etf:[['tv','日均成交值（高→低）'],['size','規模（大→小）'],['yld','殖利率（高→低）'],['prem','折溢價（低→高）'],['hold','受益人數（多→少）'],['hot','聲量（高→低）']],stock:[['net5','法人 5 日買超'],['yoy','月營收年增率'],['chg','今日漲跌'],['hot','聲量（高→低）']]};
+const EXS={etf:[['tv','日均成交值（高→低）'],['size','規模（大→小）'],['yld','殖利率（高→低）'],['prem','折溢價（低→高）'],['hold','受益人數（多→少）'],['hot','聲量升溫幅度']],stock:[['net5','法人 5 日買超'],['yoy','月營收年增率'],['chg','今日漲跌'],['hot','聲量升溫幅度']]};
 function renderExplore(){
  for(const b of document.querySelectorAll('[data-ek]'))b.setAttribute('aria-pressed',b.dataset.ek===ex.k);
  const ft=document.getElementById('f-type'),fs=document.getElementById('f-sort');
  const pool=Object.values(ALL).filter(x=>x.kind===ex.k);
  const types=['全部',...new Set(pool.map(x=>ex.k==='etf'?x.type:x.ind))];
  if(!types.includes(ex.type))ex.type='全部';
- const raw={tv:x=>x.tv,size:x=>x.size,yld:x=>x.yld,prem:x=>x.prem==null?null:-x.prem,hold:x=>x.hold,hot:x=>x.bz?x.bz.v[6]:null,net5:x=>x.net5,yoy:x=>x.yoy,chg:x=>x.chg};
+ const raw={tv:x=>x.tv,size:x=>x.size,yld:x=>x.yld,prem:x=>x.prem==null?null:-x.prem,hold:x=>x.hold,hot:x=>x.bz?(x.bz.ratio??(x.bz.v?x.bz.v[x.bz.v.length-1]:null)):null,net5:x=>x.net5,yoy:x=>x.yoy,chg:x=>x.chg};
  const opts=EXS[ex.k].filter(([v])=>pool.some(x=>raw[v](x)!=null));
  if(!opts.some(o=>o[0]===ex.sort))ex.sort=opts[0][0];
  ft.innerHTML=types.map(t=>`<option${t===ex.type?' selected':''}>${t}</option>`).join('');
