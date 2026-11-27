@@ -21,17 +21,21 @@
 
 | 想做的事 | 怎麼做 |
 |---|---|
-| 改預設自選清單 | 網頁「自選管理」→ 複製設定 → 貼到 `config/watchlist.json` 存檔 |
-| 加入新的 ETF 或股票 | 在 `config/universe.json` 加一行（ETF 要填類型），存檔後隔天自動有資料；想立刻看到就手動 Run workflow |
+| 加入新的 ETF 或股票 | 網頁「自選管理」搜尋全市場 → 加入 → 複製設定 → 貼到 `config/watchlist.json` 存檔。下次更新（交易日 18:30）後就有資料；想立刻看到就手動 Run workflow |
+| 改預設自選清單、同步到其他裝置 | 同上：複製設定 → 貼到 `config/watchlist.json` |
+| 修正 ETF 類型、讓某檔一直出現在探索頁 | 在 `config/universe.json` 加一行（ETF 填 type，股票填 ind） |
 | 立刻更新資料 | Actions → 每日更新資料並發布 → Run workflow |
 | 看更新有沒有成功 | Actions 頁面，綠色勾勾＝成功，紅色叉叉＝失敗（點進去看原因） |
 
-ETF 類型只能填：`市值型`、`高股息`、`主動式`、`主動收益`、`槓桿型`。
+程式會追蹤 `universe.json` 加上 `watchlist.json` 裡的所有標的。
+
+ETF 類型可填：`市值型`、`高股息`、`主動式`、`主動收益`、`槓桿型`、`反向型`、`債券型`、`商品型`、`海外型`、`主題型`。沒填的 ETF 會依代號和名稱自動判斷（代號結尾 A＝主動式、L＝槓桿型、R＝反向型、B＝債券型、U＝商品型），判斷錯了就到 `universe.json` 指定。
 
 ## 資料來源
 
 | 資料 | 來源 |
 |---|---|
+| 全市場名錄（搜尋用） | FinMind `TaiwanStockInfo` |
 | 股價、成交值 | FinMind `TaiwanStockPrice` |
 | 三大法人（個股、大盤） | FinMind `TaiwanStockInstitutionalInvestorsBuySell`、`TaiwanStockTotalInstitutionalInvestors` |
 | 月營收 | FinMind `TaiwanStockMonthRevenue` |
@@ -44,10 +48,11 @@ ETF 折溢價和資金流向從開始執行那天起累積，前幾天資料會�
 
 ```
 index.html                     網頁本體
-config/universe.json           收錄的 ETF 與股票（探索頁、可加入自選的範圍）
-config/watchlist.json          預設自選清單
+config/universe.json           固定追蹤的 ETF 與股票（探索頁的範圍），可指定 ETF 類型
+config/watchlist.json          預設自選清單（裡面的標的也會自動追蹤）
 scripts/fetch_data.py          抓資料程式（只用 Python 標準函式庫）
 data/data.json                 每天產生的資料，網頁讀這個檔
+data/directory.json            全市場上市櫃股票與 ETF 名錄
 data/history.json              ETF 折溢價與發行單位的歷史紀錄
 .github/workflows/update.yml   排程：抓資料 → 存檔 → 發布網頁
 ```
@@ -55,7 +60,7 @@ data/history.json              ETF 折溢價與發行單位的歷史紀錄
 ## 天氣規則
 
 **ETF**（看價格合不合理，不預測漲跌）
-- 雷雨：槓桿型商品，固定標高風險
+- 雷雨：槓桿型、反向型商品，固定標高風險
 - 小雨：溢價超過 1%
 - 多雲：價格在近半年區間的前 15%
 - 晴：以上都不符合

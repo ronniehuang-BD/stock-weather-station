@@ -10,6 +10,7 @@
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -43,7 +44,9 @@ def http_json(url, headers=None):
 
 def finmind(dataset, data_id=None, days=30):
     """呼叫 FinMind；失敗回傳 None（和「成功但沒資料」的 [] 分開）。"""
-    q = {"dataset": dataset, "start_date": (TODAY - dt.timedelta(days=days)).isoformat()}
+    q = {"dataset": dataset}
+    if days is not None:
+        q["start_date"] = (TODAY - dt.timedelta(days=days)).isoformat()
     if data_id:
         q["data_id"] = data_id
     headers = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
@@ -161,44 +164,116 @@ def etf_nav():
     return out
 
 
+def guess_etf_type(sid, name):
+    """依代號結尾和名稱推測 ETF 類型；推錯可在 config/universe.json 手動指定。"""
+    if sid.endswith("L"):
+        return "槓桿型"
+    if sid.endswith("R"):
+        return "反向型"
+    if sid.endswith("B") or "債" in name:
+        return "債券型"
+    if sid.endswith("U"):
+        return "商品型"
+    if sid.endswith("A"):
+        return "主動收益" if re.search("收益|高息|股息", name) else "主動式"
+    if re.search("美|FANG|日本|日經|中國|滬深|香港|恒生|全球|那斯達克|NASDAQ|S&P|標普|歐洲|印度|越南|韓國", name):
+        return "海外型"
+    if re.search("高息|高股息|股息|優息|收益", name):
+        return "高股息"
+    if re.search("台灣50|台50|臺灣50|TOP50|加權|市值|大型|中型100", name):
+        return "市值型"
+    return "主題型"
+
+
+def directory(uni):
+    """全市場上市櫃股票與 ETF 名錄，給網頁搜尋用。失敗回傳 None。"""
+    rows = finmind("TaiwanStockInfo", days=None)
+    if not rows:
+        return None
+    out = {}
+    for r in rows:
+        sid, name = str(r.get("stock_id", "")).strip(), str(r.get("stock_name", "")).strip()
+        cat = str(r.get("industry_category", "")).strip()
+        if sid in out or not sid or not name or r.get("type") not in ("twse", "tpex"):
+            continue
+        if "ETF" in cat or re.fullmatch(r"00\d{2,4}[A-Z]?", sid):
+            out[sid] = {"id": sid, "name": name, "k": "e", "t": guess_etf_type(sid, name)}
+        elif re.fullmatch(r"\d{4}", sid) and cat not in ("Index", "大盤", "所有證券"):
+            out[sid] = {"id": sid, "name": name, "k": "s", "t": cat.replace("業", "") if cat.endswith("業") else cat}
+    for kind, k in (("etf", "e"), ("stock", "s")):
+        for m in uni.get(kind, []):
+            out[m["id"]] = {"id": m["id"], "name": m["name"], "k": k, "t": m.get("type") or m.get("ind", "")}
+    return sorted(out.values(), key=lambda x: x["id"])
+
+
+def tracked(uni, watch, dirmap):
+    """要抓資料的清單＝universe.json 全部＋watchlist.json 裡的標的。"""
+    seen, out = set(), []
+    for kind in ("etf", "stock"):
+        for m in uni.get(kind, []):
+            if m["id"] not in seen:
+                seen.add(m["id"])
+                out.append((kind, m))
+    for sid in watch.get("etf", []) + watch.get("stock", []):
+        sid = str(sid)
+        if sid in seen:
+            continue
+        d = dirmap.get(sid)
+        if not d:
+            print(f"  ! 自選清單的 {sid} 不在上市櫃名錄裡，略過", file=sys.stderr)
+            continue
+        seen.add(sid)
+        if d["k"] == "e":
+            out.append(("etf", {"id": sid, "name": d["name"], "type": d["t"]}))
+        else:
+            out.append(("stock", {"id": sid, "name": d["name"], "ind": d["t"] or "其他"}))
+    return out
+
+
 def main():
     uni = read_json(path("config", "universe.json"), {"etf": [], "stock": []})
     watch = read_json(path("config", "watchlist.json"), {"etf": [], "stock": [], "pin": []})
     hist = read_json(path("data", "history.json"), {"etf": {}})
     old = read_json(path("data", "data.json"), None)
 
+    dirlist = directory(uni)
+    if dirlist is None:
+        dirlist = read_json(path("data", "directory.json"), [])
+        print("  ! 名錄抓取失敗，沿用舊名錄", file=sys.stderr)
+    dirmap = {d["id"]: d for d in dirlist}
+
     nav = etf_nav()
     stamp = TODAY.isoformat()
     items, ok = [], 0
-    for kind in ("etf", "stock"):
-        for meta in uni.get(kind, []):
-            sid = meta["id"]
-            print(f"- {sid} {meta['name']}")
-            p = prices(sid)
-            if not p:
-                continue
-            ok += 1
-            it = {**meta, "kind": kind, "close": p["close"], "last_date": p["dates"][-1], "tv": p["tv"]}
-            inst = institutional(sid)
-            if inst:
-                it.update(inst)
-            it["yld"] = dividend_yield(sid, p["close"][-1])
-            if kind == "stock":
-                it["yoy"] = revenue_yoy(sid)
-            else:
-                n = nav.get(sid, {})
-                h = hist["etf"].setdefault(sid, [])
-                if n:
-                    h[:] = [x for x in h if x[0] != stamp] + [[stamp, n.get("prem"), n.get("diff")]]
-                    del h[:-30]
-                prem = [x[1] for x in h if x[1] is not None]
-                diffs = [x[2] for x in h[-5:] if x[2] is not None]
-                it["prem"] = prem[-1] if prem and h and h[-1][0] == stamp else None
-                it["dp"] = round(prem[-1] - prem[-2], 2) if len(prem) >= 2 and it["prem"] is not None else 0
-                it["u5"] = round(sum(diffs) / 1000) if diffs else None  # 受益權單位 → 張
-            items.append(it)
+    targets = tracked(uni, watch, dirmap)
+    for kind, meta in targets:
+        sid = meta["id"]
+        print(f"- {sid} {meta['name']}")
+        p = prices(sid)
+        if not p:
+            continue
+        ok += 1
+        it = {**meta, "kind": kind, "close": p["close"], "last_date": p["dates"][-1], "tv": p["tv"]}
+        inst = institutional(sid)
+        if inst:
+            it.update(inst)
+        it["yld"] = dividend_yield(sid, p["close"][-1])
+        if kind == "stock":
+            it["yoy"] = revenue_yoy(sid)
+        else:
+            n = nav.get(sid, {})
+            h = hist["etf"].setdefault(sid, [])
+            if n:
+                h[:] = [x for x in h if x[0] != stamp] + [[stamp, n.get("prem"), n.get("diff")]]
+                del h[:-30]
+            prem = [x[1] for x in h if x[1] is not None]
+            diffs = [x[2] for x in h[-5:] if x[2] is not None]
+            it["prem"] = prem[-1] if prem and h and h[-1][0] == stamp else None
+            it["dp"] = round(prem[-1] - prem[-2], 2) if len(prem) >= 2 and it["prem"] is not None else 0
+            it["u5"] = round(sum(diffs) / 1000) if diffs else None  # 受益權單位 → 張
+        items.append(it)
 
-    total = len(uni.get("etf", [])) + len(uni.get("stock", []))
+    total = len(targets)
     if ok < max(1, total // 2):
         print(f"只成功抓到 {ok}/{total} 檔股價，保留舊資料不覆蓋。", file=sys.stderr)
         sys.exit(1)
@@ -213,6 +288,8 @@ def main():
     os.makedirs(path("data"), exist_ok=True)
     with open(path("data", "data.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    with open(path("data", "directory.json"), "w", encoding="utf-8") as f:
+        json.dump(dirlist, f, ensure_ascii=False, separators=(",", ":"))
     with open(path("data", "history.json"), "w", encoding="utf-8") as f:
         json.dump(hist, f, ensure_ascii=False, indent=0)
     print(f"完成：{ok}/{total} 檔，資料日期 {data['updated']}")
