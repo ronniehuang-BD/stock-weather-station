@@ -1,0 +1,68 @@
+# 我的投資天氣站
+
+給股市新手看的 ETF／股票儀表板。每檔標的用天氣（晴、多雲、小雨、雷雨）表示狀態，專有名詞都有白話解釋。
+
+- 公開網址：https://ronniehuang-bd.github.io/stock-weather-station/
+- 每個交易日台灣時間 18:30 自動抓資料、更新網頁
+- 燈號由固定規則計算，是觀察工具，不是投資建議
+
+## 第一次設定（只要做一次）
+
+1. **開啟 GitHub Pages**
+   Settings → Pages → Build and deployment → Source 選 **GitHub Actions**。
+2. **（選填）加入 FinMind token**，提高每小時可抓的資料量
+   - 到 https://finmindtrade.com 註冊並驗證信箱，在會員頁複製 API token
+   - Settings → Secrets and variables → Actions → New repository secret
+   - Name 填 `FINMIND_TOKEN`，Secret 貼上 token
+3. **手動跑第一次**
+   Actions → 左側「每日更新資料並發布」→ Run workflow。約 3–5 分鐘後打開公開網址。
+
+## 日常操作
+
+| 想做的事 | 怎麼做 |
+|---|---|
+| 改預設自選清單 | 網頁「自選管理」→ 複製設定 → 貼到 `config/watchlist.json` 存檔 |
+| 加入新的 ETF 或股票 | 在 `config/universe.json` 加一行（ETF 要填類型），存檔後隔天自動有資料；想立刻看到就手動 Run workflow |
+| 立刻更新資料 | Actions → 每日更新資料並發布 → Run workflow |
+| 看更新有沒有成功 | Actions 頁面，綠色勾勾＝成功，紅色叉叉＝失敗（點進去看原因） |
+
+ETF 類型只能填：`市值型`、`高股息`、`主動式`、`主動收益`、`槓桿型`。
+
+## 資料來源
+
+| 資料 | 來源 |
+|---|---|
+| 股價、成交值 | FinMind `TaiwanStockPrice` |
+| 三大法人（個股、大盤） | FinMind `TaiwanStockInstitutionalInvestorsBuySell`、`TaiwanStockTotalInstitutionalInvestors` |
+| 月營收 | FinMind `TaiwanStockMonthRevenue` |
+| 配息（殖利率） | FinMind `TaiwanStockDividendResult`，以近一年配息推算 |
+| ETF 折溢價、發行單位 | 臺灣證券交易所基本市況報導網站（收盤後的預估值） |
+
+ETF 折溢價和資金流向從開始執行那天起累積，前幾天資料會比較少。
+
+## 檔案說明
+
+```
+index.html                     網頁本體
+config/universe.json           收錄的 ETF 與股票（探索頁、可加入自選的範圍）
+config/watchlist.json          預設自選清單
+scripts/fetch_data.py          抓資料程式（只用 Python 標準函式庫）
+data/data.json                 每天產生的資料，網頁讀這個檔
+data/history.json              ETF 折溢價與發行單位的歷史紀錄
+.github/workflows/update.yml   排程：抓資料 → 存檔 → 發布網頁
+```
+
+## 天氣規則
+
+**ETF**（看價格合不合理，不預測漲跌）
+- 雷雨：槓桿型商品，固定標高風險
+- 小雨：溢價超過 1%
+- 多雲：價格在近半年區間的前 15%
+- 晴：以上都不符合
+
+**股票**（四個面向各給 +1／0／−1）
+- 走勢：收盤價在 20 日均線上方 +1，下方 −1
+- 大戶動向：外資＋投信近 5 日淨買賣，明顯買超 +1、明顯賣超 −1
+- 公司賺錢：月營收年增率 > 10% 為 +1，< 0% 為 −1
+- 網路風向：尚未接入（之後接 KEYPO）
+- 加總 ≥ 2 為晴（偏多），≤ −2 為小雨（偏空），其餘多雲（中性）

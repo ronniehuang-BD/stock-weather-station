@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的投資天氣站</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, friendly, for a beginner investor; plain words first, numbers second
+   IDEA a weather station: each ETF/stock gets a forecast (晴/多雲/小雨/雷雨) instead of jargon
+   PICTURE forecast cards, then the selected item's price chart with a plain-language reading beside it
+   COLOUR night ground #14121c, ink #f4f1fb, up red #ff6b6b / down green #3ddc97 (台股紅漲綠跌), sky #7cc4ff, sun #ffc857
+   TYPE Noto Sans TC 900 display + Noto Sans TC, base 18px
+   LAYOUT title + market band + summary, tabs, sort bar, card grid, detail (chart | reading); stacked on phone */
+:root{color-scheme:dark;--bg:#14121c;--panel:#1e1b2a;--panel2:#262236;--line:#332e47;--ink:#f4f1fb;--mute:#b0a9c4;--up:#ff6b6b;--down:#3ddc97;--sky:#7cc4ff;--sun:#ffc857;--lav:#b69cff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:18px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:28px 0 8px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.date{color:var(--mute);font-size:15px;margin-top:6px}
+.sample{display:inline-block;margin-top:8px;font-size:14px;color:var(--sun);border:1px solid #5a4a22;border-radius:8px;padding:2px 10px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pill{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px}
+.pill button,.btn{font:inherit;font-size:16px;color:var(--mute);background:none;border:0;border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer;white-space:nowrap}
+.pill button[aria-pressed=true]{background:var(--lav);color:#1b1530;font-weight:700}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.btn.sm{min-height:38px;padding:4px 12px;font-size:15px}
+.btn.add{border-color:var(--sky);color:var(--sky)}
+.btn:disabled{opacity:.45;cursor:default}
+.market{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:8px 18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 18px;margin:14px 0 0}
+.market .mv{font-size:clamp(20px,2.6vw,26px);font-weight:900;white-space:nowrap}
+.market .ml{font-size:14px;color:var(--mute)}
+.market p{grid-column:1/-1;margin:0;font-size:16px}
+.summary{font-size:clamp(20px,2.6vw,26px);font-weight:500;margin:14px 0 18px;max-width:46em;text-wrap:balance}
+.summary b{color:var(--sun)}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:16px}
+nav a{flex:none;color:var(--mute);text-decoration:none;padding:10px 14px;font-weight:700;border-bottom:3px solid transparent;min-height:44px}
+nav a.on{color:var(--ink);border-color:var(--sky)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.legend{color:var(--mute);font-size:15px;margin:0 0 12px}
+.sortbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px;font-size:15px;color:var(--mute)}
+.sortbar .pill button{font-size:15px;padding:6px 14px;min-height:40px}
+.grp{margin:18px 0 8px;font-size:17px;color:var(--lav)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px}
+.card{text-align:left;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;cursor:pointer;display:grid;grid-template-columns:60px minmax(0,1fr);gap:2px 14px;align-items:center}
+.card:hover{border-color:#4b4466}
+.card[aria-pressed=true]{border-color:var(--sky);background:var(--panel2)}
+.card .ic{grid-row:span 4}
+.card .nm{font-weight:700;font-size:19px;line-height:1.3}
+.card .id{color:var(--mute);font-size:14px;font-weight:400;margin-left:6px}
+.card .px{font-size:15px;color:var(--mute);white-space:nowrap}
+.card .wx{font-size:16px}
+.card .it{font-size:14px;color:var(--lav)}
+.why{grid-column:1/-1;margin-top:8px;font-size:14px;color:#1b1530;background:var(--sun);border-radius:8px;padding:2px 10px;justify-self:start}
+.pin{font-size:12px;color:var(--sun);border:1px solid #5a4a22;border-radius:6px;padding:0 6px;margin-left:6px;vertical-align:2px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:6px;background:#2d2842;color:var(--lav);margin-right:6px;white-space:nowrap}
+.tag.risk{background:#4a1f2a;color:#ffb3b3}
+.up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--mute)}
+.detail{margin:22px 0 8px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:clamp(16px,3vw,28px)}
+.dhead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+.dhead h2{margin:0;font-size:clamp(24px,3.4vw,32px);font-weight:900;line-height:1.1}
+.big{font-size:clamp(26px,4vw,36px);font-weight:900;white-space:nowrap}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:start}
+.fig{position:relative;min-height:320px}
+.fig.sm{min-height:200px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;font-family:"Noto Sans TC",sans-serif}
+.verdict{font-size:21px;font-weight:700;margin:0 0 14px;line-height:1.45}
+.row{padding:12px 0;border-top:1px solid var(--line)}
+.row h4{margin:0 0 4px;font-size:16px;color:var(--mute);font-weight:500}
+.row p{margin:0}
+.row p+p{margin-top:6px}
+.meter{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--down),#3a3550 40%,#3a3550 60%,var(--up));margin:10px 0 4px}
+.meter i{position:absolute;top:-5px;width:6px;height:22px;border-radius:3px;background:var(--ink);transform:translateX(-50%)}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.chip{display:inline-block;min-width:2.2em;text-align:center;font-weight:900;border-radius:8px;padding:0 8px;margin-right:8px}
+.chip.p{background:#4a1f2a;color:var(--up)}.chip.n{background:#163a2d;color:var(--down)}.chip.z{background:#2d2842;color:var(--mute)}
+.term{font:inherit;color:var(--sky);background:none;border:0;padding:0;border-bottom:1px dashed var(--sky);cursor:help}
+.adv{display:none}
+body.advmode .adv{display:block}
+.ilg{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin:14px 0 4px}
+.ilg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:16px;margin-top:8px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:14px;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 6px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.buzz{display:grid;gap:10px}
+.bz{display:grid;grid-template-columns:minmax(8em,1.2fr) minmax(0,1.3fr) minmax(0,1.5fr);gap:16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.spark{display:flex;align-items:flex-end;gap:4px;height:44px}
+.spark span{flex:1;background:#4b4466;border-radius:3px 3px 0 0}
+.spark span:last-child{background:var(--sky)}
+.spark.hot span:last-child{background:var(--sun)}
+.senti{display:flex;height:14px;border-radius:7px;overflow:hidden}
+.senti b{display:block}
+.sl{font-size:14px;color:var(--mute);margin-top:4px}
+.hot-tag{font-size:13px;color:#1b1530;background:var(--sun);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+input[type=search],select{font:inherit;font-size:17px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:46px}
+input[type=search]{width:100%;max-width:28em}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.filters label{font-size:15px;color:var(--mute);display:flex;gap:8px;align-items:center}
+.note{font-size:15px;color:var(--mute);margin:8px 0 0}
+.wl{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:12px}
+.w{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.w h3{margin:0 0 4px;font-size:19px}
+.w p{margin:0}.w .ex{color:var(--mute);font-size:16px;margin-top:6px}
+.mg{display:grid;grid-template-columns:repeat(auto-fit,minmax(20em,1fr));gap:18px;margin-top:16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.box h3{margin:0 0 8px;font-size:20px}
+.li{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.li .t{flex:1 1 9em;font-weight:500}
+.sug{display:grid;gap:6px;margin-top:10px;max-width:40em}
+.sug .li{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--panel)}
+textarea{width:100%;min-height:90px;font:14px/1.5 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.sheet{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--panel2);border:1px solid #4b4466;border-radius:18px;padding:18px 20px;box-shadow:0 10px 40px #0008;z-index:9}
+.sheet[hidden]{display:none}
+.sheet h3{margin:0 0 6px;font-size:21px}
+.sheet #close{float:right}
+footer{color:var(--mute);font-size:15px;padding:24px 0 40px;border-top:1px solid var(--line);margin-top:28px}
+section[hidden]{display:none}
+@media(max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){body{font-size:17px}.bz{grid-template-columns:minmax(0,1fr);gap:8px}.fig{min-height:260px}.market{grid-template-columns:repeat(3,minmax(0,1fr))}.market .mh{grid-column:1/-1}}
+@media(prefers-reduced-motion:no-preference){.sun-r{transform-origin:32px 32px;animation:spin 18s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>我的投資天氣站</h1>
+    <div class="date" id="date"></div>
+    <div class="sample">示意資料：數字為模擬，非真實行情</div>
+  </div>
+  <div class="tools">
+    <a class="btn" href="#manage">自選管理</a>
+    <div class="pill" role="group" aria-label="顯示模式">
+      <button id="m-new" aria-pressed="true">新手模式</button>
+      <button id="m-adv" aria-pressed="false">進階模式</button>
+    </div>
+  </div>
+</header>
+<div class="market" id="market"></div>
+<p class="summary" id="summary"></p>
+<nav id="nav">
+  <a href="#focus" data-v="focus">今日焦點</a>
+  <a href="#etf" data-v="etf">ETF</a>
+  <a href="#stock" data-v="stock">股票</a>
+  <a href="#buzz" data-v="buzz">輿情</a>
+  <a href="#explore" data-v="explore">探索</a>
+  <a href="#words" data-v="words">名詞庫</a>
+</nav>
+<section id="v-focus">
+  <p class="legend">從你的自選清單挑出今天最值得看的，最多 6 檔。入選順序：天氣有變化 → 話題升溫 → 法人連續買賣 3 天以上 → 你釘選的。</p>
+  <div class="cards" id="focus-cards"></div>
+</section>
+<section id="v-etf" hidden>
+  <p class="legend">晴＝沒有過熱訊號　多雲＝價位偏高，分批較安心　小雨＝比實際價值貴　雷雨＝高風險商品</p>
+  <div class="sortbar" data-k="etf"></div>
+  <div id="etf-cards"></div>
+  <div class="detail" id="etf-detail"></div>
+</section>
+<section id="v-stock" hidden>
+  <p class="legend">四個面向各給 +1／0／−1，加總 ≥ 2 為晴（偏多），≤ −2 為小雨（偏空），其餘多雲（中性）</p>
+  <div class="sortbar" data-k="stock"></div>
+  <div id="stock-cards"></div>
+  <div class="detail" id="stock-detail"></div>
+</section>
+<section id="v-buzz" hidden>
+  <p class="legend">自選清單近 7 天的網路討論量（最右一根是今天）與正負面比例。今天聲量超過前 6 天平均 2 倍會標「話題升溫」。正式版改接 KEYPO。</p>
+  <div class="buzz" id="buzz"></div>
+</section>
+<section id="v-explore" hidden>
+  <div class="filters">
+    <div class="pill" role="group" aria-label="探索類別"><button data-ek="etf">ETF</button><button data-ek="stock">股票</button></div>
+    <label id="f-type-l">類型 <select id="f-type"></select></label>
+    <label>排序 <select id="f-sort"></select></label>
+  </div>
+  <div class="filters" id="quick"></div>
+  <div class="scroll"><table id="ex-table"></table></div>
+  <p class="note" id="ex-note">這是照條件排序的結果，不是推薦。示意資料。</p>
+</section>
+<section id="v-words" hidden>
+  <input id="q" type="search" placeholder="搜尋名詞，例如：折溢價" aria-label="搜尋名詞">
+  <div class="wl" id="wl" style="margin-top:14px"></div>
+</section>
+<section id="v-manage" hidden>
+  <h2 style="margin:0 0 4px;font-size:28px;font-weight:900">自選管理</h2>
+  <p class="legend">搜尋代號、名稱或類型加入清單。「釘選」的永遠排最前面；「上移／下移」決定自訂排序。設定存在這個瀏覽器。</p>
+  <input id="ms" type="search" placeholder="輸入代號或名稱，例如：0056、高股息、鴻海" aria-label="搜尋要加入的 ETF 或股票">
+  <div class="sug" id="sug"></div>
+  <div class="mg">
+    <div class="box"><h3>ETF</h3><div id="m-etf"></div></div>
+    <div class="box"><h3>股票</h3><div id="m-stock"></div></div>
+  </div>
+  <div class="box" style="margin-top:18px">
+    <h3>同步到其他裝置</h3>
+    <p style="margin:0" id="sync-note">按「複製設定」，貼回 GitHub 的設定檔，所有裝置和公開頁面就會用這份清單。</p>
+    <div class="filters" style="margin-top:10px"><button class="btn" id="copy">複製設定</button><button class="btn" id="reset">還原預設清單</button><span id="copied" class="dim" aria-live="polite"></span></div>
+    <textarea id="cfg" readonly aria-label="設定內容"></textarea>
+  </div>
+</section>
+<footer>燈號由固定規則計算，是幫你觀察的工具，不是投資建議。買賣前請自行判斷風險。</footer>
+</div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-live="polite"><button class="btn sm" id="close">關閉</button><h3 id="sh-t"></h3><p id="sh-d"></p><p id="sh-e" class="dim"></p></div>
+<script>
+(window.fetch?fetch('data/data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null)).then(start);
+function start(J){
+const REAL=!!(J&&J.items&&J.items.length);
+const WORDS={
+'淨值':['ETF 實際的價值，也就是它手上股票加起來值多少錢。','像便當成本 80 元，這就是它的「淨值」。'],
+'折溢價':['市價和淨值的差距。市價比淨值高叫溢價（買貴了），低叫折價（買便宜了）。','便當成本 80 元卻賣 85 元，就是溢價約 6%。'],
+'殖利率':['一年配到的錢，占你買進價格的比例。','殖利率 5%：投 10 萬，一年約領 5,000 元（未扣稅費）。'],
+'除息':['把配息發出去的那天，股價會先扣掉配息金額。','配 1 元的話，除息當天開盤價會先少 1 元。'],
+'均線':['過去一段時間收盤價的平均。20 日均線約等於近一個月的平均價。','股價站在均線上方，代表最近買的人多數是賺錢的。'],
+'三大法人':['外資、投信、自營商三種專業機構。它們資金大，買賣方向常影響股價。','外資連續買超，代表大戶持續在買。'],
+'外資':['外國的投資機構，資金最大，常左右台股方向。','外資連 5 天賣超，大盤通常比較弱。'],
+'投信':['國內的基金公司（也是發行 ETF 的公司），選股常偏中型股。','投信連續買某檔股票，市場稱「投信認養」。'],
+'自營商':['券商用自己的錢買賣，很多是避險或造市，方向比較短線。','自營商買賣 ETF 多半是造市，參考性較低。'],
+'買賣超':['買進減掉賣出的差額。買比較多叫買超，賣比較多叫賣超。','外資買超 3,000 張：外資今天淨買了 3,000 張。'],
+'資金流向':['ETF 發行單位變多，代表有人向投信申購、錢在流入；變少代表錢在流出。','近 5 日發行單位增加 1.2 萬張，代表資金持續進來。'],
+'市值型 ETF':['照公司大小買一籃子股票，台股大公司漲它就漲。','0050 就是買台灣市值前 50 大公司。'],
+'高股息 ETF':['挑配息比較高的股票組成，重點是領息。','適合想要穩定現金流的人。'],
+'主動式 ETF':['沒有固定追蹤指數，由經理人自己挑股、調整持股。','代號最後有 A 的，就是主動式 ETF。'],
+'槓桿型 ETF':['用期貨把漲跌放大，正 2 約是指數單日漲跌的 2 倍。','指數漲 1%，它約漲 2%；跌 1% 也約跌 2%。長期持有會有耗損。'],
+'掩護性買權':['持有股票的同時，賣出買權收「權利金」，拿來配息。代價是大漲時會少賺一段。','00406A 就是用這個方式提高配息。'],
+'月營收年增率':['這個月營收和去年同月比，成長或衰退多少。','年增 20%：今年 10 月比去年 10 月多 2 成營收。'],
+'聲量':['網路上提到這檔股票的文章、留言數量。突然暴增代表話題升溫。','聲量升溫不等於會漲，要看正面還是負面。'],
+'定期定額':['每個月固定日期、固定金額買進，不用猜高低點。','每月 5 日自動買 3,000 元的 0050。']
+};
+const T=w=>`<button class="term" data-t="${w}">${w}</button>`;
+const rnd=s=>()=>(s=s*16807%2147483647)/2147483647;
+const hash=c=>[...c].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%2147483646,7)+1;
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const f2=v=>v.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fi=v=>Math.round(Math.abs(v)).toLocaleString('zh-TW');
+const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
+const cls=v=>v>0?'up':v<0?'down':'';
+const streak=a=>{const s=Math.sign(a[a.length-1]);let k=0;for(let i=a.length-1;i>=0&&s!==0&&Math.sign(a[i])===s;i--)k++;return s*k};
+
+const CAT_E=[
+{id:'0050',name:'元大台灣50',type:'市值型',start:60,drift:.0012,vol:.03,prem:.12,dp:.05,yld:2.6,fs:3,bias:.4},
+{id:'0056',name:'元大高股息',type:'高股息',start:36,drift:.0003,vol:.022,prem:.35,dp:.1,yld:6.8,bias:.1},
+{id:'00631L',name:'元大台灣50正2',type:'槓桿型',start:180,drift:.0022,vol:.06,prem:.4,dp:.1,yld:0,bias:-.2},
+{id:'00981A',name:'主動統一台股增長',type:'主動式',start:14,drift:.0015,vol:.035,prem:1.3,dp:.6,yld:1.5,ts:3,bias:.3},
+{id:'00991A',name:'主動復華未來50',type:'主動式',start:12,drift:.0018,vol:.035,prem:.6,dp:.1,yld:1.2,bias:.2},
+{id:'00406A',name:'主動中信台灣收益',type:'主動收益',start:10,drift:-.0006,vol:.025,prem:-.2,dp:.05,yld:15.8,bias:-.1,hot:1},
+{id:'00878',name:'國泰永續高股息',type:'高股息'},
+{id:'00919',name:'群益台灣精選高息',type:'高股息'},
+{id:'006208',name:'富邦台50',type:'市值型'},
+{id:'009816',name:'凱基台灣TOP50',type:'市值型'},
+{id:'00403A',name:'主動統一升級50',type:'主動式'},
+{id:'00685L',name:'群益臺灣加權正2',type:'槓桿型'}
+];
+const CAT_S=[
+{id:'2330',name:'台積電',ind:'半導體',start:1000,drift:.0015,vol:.035,yoy:28,pp:62,fs:4,bias:.6},
+{id:'2303',name:'聯電',ind:'半導體',start:48,drift:-.0012,vol:.03,yoy:-4,pp:41,fs:-3,bias:-.5},
+{id:'2454',name:'聯發科',ind:'IC 設計',start:1300,drift:.0004,vol:.04,yoy:9,pp:55,bias:0,hot:1},
+{id:'2317',name:'鴻海',ind:'電子代工'},
+{id:'2308',name:'台達電',ind:'電子零組件'},
+{id:'2382',name:'廣達',ind:'電腦週邊'},
+{id:'3711',name:'日月光投控',ind:'半導體'},
+{id:'2881',name:'富邦金',ind:'金融'},
+{id:'2412',name:'中華電',ind:'電信'},
+{id:'2002',name:'中鋼',ind:'鋼鐵'}
+];
+const YLD={'市值型':[2,3.5],'高股息':[5,8],'主動式':[1,3],'主動收益':[12,16],'槓桿型':[0,0]};
+function build(o,isE){
+ const r=rnd(hash(o.id));
+ const d=isE?{start:10+r()*50,drift:(r()-.4)*.003,vol:.02+r()*.03,prem:+((r()-.35)*1.4).toFixed(2),dp:(r()-.5)*.3,bias:(r()-.5)*.6}:{start:20+r()*900,drift:(r()-.45)*.003,vol:.02+r()*.03,yoy:Math.round((r()-.35)*40),pp:Math.round(40+r()*30),bias:(r()-.5)*.8};
+ const x=Object.assign({kind:isE?'etf':'stock'},d,o);
+ if(isE){const y=YLD[x.type];if(x.yld===undefined)x.yld=+(y[0]+r()*(y[1]-y[0])).toFixed(1);x.size=Math.round(200+r()*6000);x.tv=+(1+r()*80).toFixed(1);x.hold=Math.round(5+r()*150);x.u5=Math.round((r()-.3)*30000)}
+ const s=[];let p=x.start;const rr=rnd(hash(o.id)+11);for(let i=0;i<120;i++){p=p*(1+x.drift+(rr()-.5)*x.vol);s.push(p)}
+ x.s=s;
+ const ri=rnd(hash(o.id)+29),sc=isE?2500:4000;
+ const mk=(b,k)=>Array.from({length:20},()=>Math.round((b+(ri()-.5))*sc*k));
+ x.f=mk(x.bias,1);x.t=mk(x.bias*.6,.4);x.d=mk(0,.5);
+ const force=(a,n)=>{if(!n)return;const g=Math.sign(n);for(let i=0;i<20;i++){if(i>=20-Math.abs(n))a[i]=g*Math.max(Math.abs(a[i]),300);else if(i===19-Math.abs(n))a[i]=-g*Math.max(Math.abs(a[i]),200)}};
+ force(x.f,x.fs);force(x.t,x.ts);
+ finish(x);
+ const rb=rnd(hash(o.id)+41);const v=Array.from({length:7},()=>40+rb()*60);if(x.hot)v[6]=sum(v.slice(0,6))/6*2.6;
+ const pp=x.pp||Math.round(45+rb()*25),ng=Math.round(10+rb()*20);
+ x.bz={v,hot:v[6]>sum(v.slice(0,6))/6*2,p:pp,ng,nu:100-pp-ng};
+ return x;
+}
+function finish(x){
+ const s=x.s,N=s.length,ma=s.map((v,i)=>i<19?null:sum(s.slice(i-19,i+1))/20);
+ const last=s[N-1],hi=Math.max(...s),lo=Math.min(...s),loY=Math.min(...s.slice(0,N-1)),hiY=Math.max(...s.slice(0,N-1));
+ Object.assign(x,{ma,last,chg:(last/s[N-2]-1)*100,ma20:ma[N-1],hi,lo,pos:hi>lo?(last-lo)/(hi-lo):.5,posY:hiY>loY?(s[N-2]-loY)/(hiY-loY):.5});
+ x.fS=streak(x.f);x.tS=streak(x.t);x.net5=sum(x.f.slice(15))+sum(x.t.slice(15));x.net1=x.f[19]+x.t[19];
+}
+function fromData(r){
+ if(!r||!Array.isArray(r.close)||r.close.length<21)return null;
+ const pad=a=>{a=(Array.isArray(a)?a:[]).slice(-20).map(Number);while(a.length<20)a.unshift(0);return a};
+ const x={kind:r.kind==='etf'?'etf':'stock',id:String(r.id),name:String(r.name||r.id),type:r.type?String(r.type):'其他',ind:r.ind?String(r.ind):'其他',s:r.close.map(Number),f:pad(r.f),t:pad(r.t),d:pad(r.d),prem:r.prem??null,dp:r.dp||0,yld:r.yld??null,tv:r.tv??null,u5:r.u5??null,yoy:r.yoy??null,size:null,hold:null,pp:null,bz:null};
+ if(x.kind==='stock')delete x.type;
+ finish(x);return x;
+}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ALL={};
+if(REAL)J.items.forEach(r=>{const x=fromData(r);if(x){x.name=esc(x.name);if(x.type)x.type=esc(x.type);x.ind=esc(x.ind);x.id=esc(x.id);ALL[x.id]=x}});
+else{CAT_E.forEach(o=>ALL[o.id]=build(o,true));CAT_S.forEach(o=>ALL[o.id]=build(o,false))}
+const zh=v=>Math.abs(v)>=10000?(Math.abs(v)/10000).toFixed(1)+' 萬張':fi(v)+' 張';
+const na='—';
+const etfWx=(x,y)=>{const pr=x.prem??0,prem=y?pr-(x.dp||0):pr,pos=y?x.posY:x.pos;if(x.type==='槓桿型')return 'storm';if(prem>1)return 'rain';if(pos>.85)return 'cloud';return 'sun'};
+const WL={sun:'晴',cloud:'多雲',rain:'小雨',storm:'雷雨'};
+const TYPE={
+'市值型':`${T('市值型 ETF')}：跟著台股大公司走，適合長期${T('定期定額')}。`,
+'高股息':`${T('高股息 ETF')}：重點是領息，股價波動通常比較小。`,
+'槓桿型':`${T('槓桿型 ETF')}：漲跌放大約 2 倍，長期持有會有耗損，不適合新手長抱。`,
+'主動式':`${T('主動式 ETF')}：經理人自己挑股，表現很看經理人功力。`,
+'主動收益':`${T('主動式 ETF')}＋${T('掩護性買權')}：月配息，配息主要來自權利金，大漲時會少賺一段。`
+};
+Object.values(ALL).forEach(x=>{
+ if(x.kind==='etf'){
+  x.wx=etfWx(x,false);x.wxY=etfWx(x,true);x.wl=WL[x.wx];
+  x.v={storm:'高風險商品：漲跌會放大約 2 倍，先當觀察用。',rain:`目前比實際價值貴 ${(x.prem??0).toFixed(2)}%，可以等溢價縮小再買。`,cloud:'價格在近半年的高檔區，分批買比較安心。',sun:x.prem==null?'近半年位置不算高，沒有過熱訊號（折溢價資料暫缺）。':'沒有過熱訊號：價格貼近實際價值，位置也不算高。'}[x.wx];
+ }else{
+  const ratio=x.net5/Math.max(1,sum(x.f.slice(15).map(Math.abs))+sum(x.t.slice(15).map(Math.abs)));
+  const tr=x.last>x.ma20?1:-1,trY=x.s[x.s.length-2]>x.ma[x.s.length-2]?1:-1;
+  const big=ratio>.3?1:ratio<-.3?-1:0,rev=x.yoy==null?0:x.yoy>10?1:x.yoy<0?-1:0,bz=x.pp==null?0:x.pp>=60?1:x.pp<45?-1:0;
+  const tTr=tr>0?'股價在 20 日均線之上，短期走勢偏強。':'股價在 20 日均線之下，短期走勢偏弱。';
+  x.f4=[
+   ['走勢',T('均線'),tr,tTr],
+   ['大戶動向',T('三大法人'),big,`外資＋投信近 5 日合計${x.net5>=0?'買超':'賣超'} ${fi(x.net5)} 張。`],
+   ['公司賺錢',T('月營收年增率'),rev,x.yoy==null?'營收資料暫缺。':`最新月營收比去年同期${x.yoy>=0?'成長':'衰退'} ${Math.abs(x.yoy)}%。`],
+   ['網路風向',T('聲量'),bz,x.pp==null?'輿情尚未接入（之後接 KEYPO）。':`網路討論正面占 ${x.pp}%。`]];
+  x.score=sum(x.f4.map(a=>a[2]));const sY=x.score-tr+trY;
+  const w=s=>s>=2?'sun':s<=-2?'rain':'cloud';x.wx=w(x.score);x.wxY=w(sY);
+  x.wl={sun:'晴・偏多',cloud:'多雲・中性',rain:'小雨・偏空'}[x.wx];
+  const pos=x.f4.filter(a=>a[2]>0).map(a=>a[0]),neg=x.f4.filter(a=>a[2]<0).map(a=>a[0]);
+  x.v=(pos.length?`${pos.join('、')}偏正面`:'')+(pos.length&&neg.length?'；':'')+(neg.length?`${neg.join('、')}偏負面`:'')+(pos.length||neg.length?'。':'各面向都持平。');
+ }
+ const p=[];if(Math.abs(x.fS)>=2)p.push(`外資連${Math.abs(x.fS)}${x.fS>0?'買':'賣'}`);if(Math.abs(x.tS)>=2)p.push(`投信連${Math.abs(x.tS)}${x.tS>0?'買':'賣'}`);x.itag=p.join('・')||'法人方向不明顯';
+});
+
+const DEF0={etf:['00981A','0050','0056','00631L','00991A','00406A'],stock:['2330','2303','2454'],pin:[]};
+const DEF=REAL&&J.default&&Array.isArray(J.default.etf)?{etf:J.default.etf.map(String),stock:(J.default.stock||[]).map(String),pin:(J.default.pin||[]).map(String)}:DEF0;
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let wl=load('wl',JSON.parse(JSON.stringify(DEF)));
+wl.etf=(wl.etf||[]).filter(i=>ALL[i]);wl.stock=(wl.stock||[]).filter(i=>ALL[i]);wl.pin=(wl.pin||[]).filter(i=>ALL[i]);
+let sortBy=load('sort',{etf:'wx',stock:'wx'});
+const sel={etf:wl.etf[0],stock:wl.stock[0]};
+const SEV={rain:3,storm:2,cloud:1,sun:0};
+function ordered(k){
+ const ids=wl[k].slice(),m=sortBy[k];const idx=i=>ids.indexOf(i);
+ const key={wx:x=>-SEV[x.wx],chg:x=>-x.chg,inst:x=>-x.net1,custom:x=>idx(x.id)}[m];
+ return ids.map(i=>ALL[i]).sort((a,b)=>(wl.pin.includes(b.id)-wl.pin.includes(a.id))||(key(a)-key(b))||(idx(a.id)-idx(b.id)));
+}
+function icon(k){
+ const sun='<g class="sun-r"><circle cx="32" cy="32" r="12" fill="#ffc857"/>'+[0,45,90,135,180,225,270,315].map(a=>`<line x1="32" y1="10" x2="32" y2="4" stroke="#ffc857" stroke-width="3" stroke-linecap="round" transform="rotate(${a} 32 32)"/>`).join('')+'</g>';
+ const cloud=c=>`<path d="M18 44h28a9 9 0 0 0 0-18 13 13 0 0 0-25-3 10 10 0 0 0-3 21z" fill="${c}"/>`;
+ const g={sun,cloud:'<g transform="translate(10 -8) scale(.8)">'+sun+'</g>'+cloud('#cfc8e6'),rain:cloud('#9b94b5')+[24,34,44].map(x=>`<line x1="${x}" y1="50" x2="${x-4}" y2="60" stroke="#7cc4ff" stroke-width="3" stroke-linecap="round"/>`).join(''),storm:cloud('#6f6889')+'<polygon points="34,44 26,56 32,56 28,64 40,50 34,50 38,44" fill="#ffc857"/>'}[k];
+ return `<svg class="ic" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
+}
+function card(x,selId,why){
+ const risk=x.type==='槓桿型',tag=x.kind==='etf'?`<span class="tag${risk?' risk':''}">${risk?'高風險・':''}${x.type}</span>`:`<span class="tag">${x.ind}</span>`;
+ return `<button class="card" data-id="${x.id}" aria-pressed="${x.id===selId}">${icon(x.wx)}<div class="nm">${x.name}<span class="id">${x.id}</span>${wl.pin.includes(x.id)?'<span class="pin">釘選</span>':''}</div><div class="wx">${tag}${x.wl}</div><div class="px">${f2(x.last)}　<span class="${cls(x.chg)}">${sg(x.chg)}</span></div><div class="it">${x.itag}</div>${why?`<span class="why">${why}</span>`:''}</button>`;
+}
+function cardsHtml(k){
+ const list=ordered(k);if(!list.length)return '<p class="dim">清單是空的，到「自選管理」加入吧。</p>';
+ if(k==='etf'&&list.length>9){const g={};list.forEach(x=>(g[x.type]=g[x.type]||[]).push(x));return Object.keys(g).map(t=>`<h3 class="grp">${t}</h3><div class="cards">${g[t].map(x=>card(x,sel[k])).join('')}</div>`).join('')}
+ return `<div class="cards">${list.map(x=>card(x,sel[k])).join('')}</div>`;
+}
+function sortbar(k){
+ const o=[['wx','天氣（有狀況的先）'],['chg','今日漲跌'],['inst','法人買賣超'],['custom','自訂順序']];
+ document.querySelector(`.sortbar[data-k=${k}]`).innerHTML=`排序<div class="pill" role="group" aria-label="排序方式">${o.map(([v,l])=>`<button data-sort="${v}" data-k="${k}" aria-pressed="${sortBy[k]===v}">${l}</button>`).join('')}</div>`;
+}
+const head=x=>`<div class="dhead">${icon(x.wx)}<h2>${x.name} <span style="color:var(--mute);font-weight:400;font-size:.6em">${x.id}</span></h2><span class="big">${f2(x.last)}</span><span class="${cls(x.chg)}" style="font-weight:700">${sg(x.chg)}</span></div>`;
+function premText(p){const a=Math.abs(p).toFixed(2);if(p<0)return `市價比淨值便宜 ${a}%（折價），沒有買貴。`;if(p<=.5)return `市價比淨值貴 ${a}%，在正常範圍。`;if(p<=1)return `市價比淨值貴 ${a}%，略貴一點。`;return `市價比淨值貴 ${a}%，偏貴，追高要小心。`}
+function who(n,a){const s=streak(a),t=a[19];return Math.abs(s)>=2?`${n}連 ${Math.abs(s)} 天${s>0?'買超':'賣超'}，今天${t>0?'買':'賣'} ${fi(t)} 張。`:`${n}今天${t>=0?'買超':'賣超'} ${fi(t)} 張，方向不明顯。`}
+function instBlock(x){
+ const e=x.kind==='etf';
+ return `<div class="row"><h4>大戶動向（${T('三大法人')}）</h4><p>${who(T('外資'),x.f)}</p><p>${who(T('投信'),x.t)}</p><p class="dim">${who(T('自營商'),x.d)}${e?'（含造市、避險，參考性較低）':''}</p>${e&&x.u5!=null?`<p>${T('資金流向')}：近 5 日發行單位${x.u5>=0?'增加':'減少'} ${zh(x.u5)}，${x.u5>0?'有資金流入':x.u5<0?'有資金流出':'資金沒有明顯進出'}。</p>`:''}
+ <div class="adv"><div class="ilg"><span><i style="background:#b69cff"></i>外資</span><span><i style="background:#7cc4ff"></i>投信</span><span><i style="background:#5b5475"></i>自營商</span><span>近 20 日買賣超（張）</span></div><div class="fig sm"><svg id="ichart"></svg></div></div></div>`;
+}
+function etfDetail(e){
+ const mp=Math.max(0,Math.min(100,(e.prem+2)/4*100));
+ return head(e)+`<div class="dgrid"><div class="fig"><svg id="chart"></svg></div><div>
+ <p class="verdict">${e.v}</p>
+ <div class="row"><h4>價格 vs 實際價值（${T('折溢價')}）</h4>${e.prem==null?'<p>折溢價資料暫缺。</p>':`<div class="meter"><i style="left:${mp}%"></i></div><div class="scale"><span>便宜 −2%</span><span>0</span><span>貴 +2%</span></div><p>${premText(e.prem)}</p>`}</div>
+ <div class="row"><h4>現在價位</h4><div class="meter" style="background:#3a3550"><i style="left:${(e.pos*100).toFixed(0)}%"></i></div><div class="scale"><span>近半年最低</span><span>最高</span></div><p>在近半年的 ${(e.pos*100).toFixed(0)}% 位置。</p></div>
+ <div class="row"><h4>領息試算（${T('殖利率')}）</h4><p>${e.yld==null?'配息資料暫缺。':e.yld>0?`投 10 萬，一年約領 ${Math.round(e.yld*1000).toLocaleString('zh-TW')} 元（未扣稅費，依近一年配息推算）。`:'近一年沒有配息，重點在價差。'}</p></div>
+ ${instBlock(e)}
+ <div class="row"><h4>這是什麼 ETF</h4><p>${TYPE[e.type]||'其他類型 ETF。'}</p></div>
+ <div class="adv"><table class="kv"><tr><td>收盤價</td><td>${f2(e.last)}</td></tr><tr><td>今日漲跌</td><td class="${cls(e.chg)}">${sg(e.chg)}</td></tr><tr><td>折溢價</td><td>${e.prem==null?na:sg(e.prem)}</td></tr><tr><td>20 日均線</td><td>${f2(e.ma20)}</td></tr><tr><td>近半年高／低</td><td>${f2(e.hi)}／${f2(e.lo)}</td></tr><tr><td>殖利率（近一年）</td><td>${e.yld==null?na:e.yld.toFixed(1)+'%'}</td></tr><tr><td>日均成交值（20 日）</td><td>${e.tv==null?na:e.tv+' 億'}</td></tr>${e.size==null?'':`<tr><td>規模</td><td>${e.size.toLocaleString('zh-TW')} 億</td></tr>`}${e.hold==null?'':`<tr><td>受益人數</td><td>${e.hold} 萬人</td></tr>`}</table></div>
+ </div></div>`;
+}
+function stkDetail(k){
+ return head(k)+`<div class="dgrid"><div class="fig"><svg id="chart"></svg></div><div>
+ <p class="verdict">${k.wl}：${k.v}</p>
+ ${k.f4.map(a=>`<div class="row"><h4>${a[0]}（${a[1]}）</h4><p><span class="chip ${a[2]>0?'p':a[2]<0?'n':'z'}">${a[2]>0?'+1':a[2]<0?'−1':'0'}</span>${a[3]}</p></div>`).join('')}
+ ${instBlock(k)}
+ <div class="adv"><table class="kv"><tr><td>收盤價</td><td>${f2(k.last)}</td></tr><tr><td>今日漲跌</td><td class="${cls(k.chg)}">${sg(k.chg)}</td></tr><tr><td>20 日均線</td><td>${f2(k.ma20)}</td></tr><tr><td>近半年高／低</td><td>${f2(k.hi)}／${f2(k.lo)}</td></tr><tr><td>總分</td><td>${k.score>0?'+':''}${k.score}</td></tr></table></div>
+ </div></div>`;
+}
+let cur=null;
+function draw(){
+ const s=document.getElementById('chart');
+ if(s&&cur&&s.clientWidth){
+  const W=s.clientWidth,H=s.clientHeight,L=8,R=W<520?58:72,Tp=18,B=30,N=cur.s.length,E=N-1;
+  const all=cur.s.concat(cur.ma.filter(v=>v!==null)),mn=Math.min(...all),mx=Math.max(...all)+(Math.max(...all)===mn?1:0);
+  const X=i=>L+i/E*(W-L-R),Y=v=>Tp+(1-(v-mn)/(mx-mn))*(H-Tp-B);
+  const col=cur.s[E]>=cur.s[0]?'#ff6b6b':'#3ddc97';
+  const line=cur.s.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  const ma=cur.ma.map((v,i)=>v===null?'':(i===19?'M':'L')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  const grid=[0,.5,1].map(t=>{const v=mn+(mx-mn)*t;return `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#332e47"/><text x="${W-R+8}" y="${Y(v)+5}" fill="#b0a9c4" font-size="14">${v.toFixed(v>100?0:1)}</text>`}).join('');
+  s.innerHTML=`${grid}<path d="${line}L${X(E)} ${H-B}L${X(0)} ${H-B}Z" fill="${col}" opacity=".12"/><path d="${ma}" fill="none" stroke="#7cc4ff" stroke-width="2" stroke-dasharray="5 5"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(E)}" cy="${Y(cur.last)}" r="5" fill="${col}"/><text x="${L}" y="${H-8}" fill="#b0a9c4" font-size="14">${N>=100?'半年前':N+' 個交易日前'}</text><text x="${W-R}" y="${H-8}" fill="#b0a9c4" font-size="14" text-anchor="end">今天</text><text x="${L+4}" y="${Tp+2}" fill="#7cc4ff" font-size="14">- - 20 日均線</text>`;
+ }
+ const q=document.getElementById('ichart');
+ if(q&&cur&&q.clientWidth){
+  const W=q.clientWidth,H=q.clientHeight,L=4,R=56,Tp=10,B=26,mx=Math.max(...cur.f.map(Math.abs),...cur.t.map(Math.abs),...cur.d.map(Math.abs),1);
+  const z=Tp+(H-Tp-B)/2,sc=(H-Tp-B)/2/mx,gw=(W-L-R)/20,bw=Math.max(2,gw/3.6);
+  const bars=[['f','#b69cff'],['t','#7cc4ff'],['d','#5b5475']].map(([k,c],j)=>cur[k].map((v,i)=>{const h=Math.abs(v)*sc;return `<rect x="${(L+i*gw+gw*.08+j*bw).toFixed(1)}" y="${(v>0?z-h:z).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${Math.max(1,h).toFixed(1)}" fill="${c}"/>`}).join('')).join('');
+  q.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${z}" y2="${z}" stroke="#4b4466"/>${bars}<text x="${W-R+6}" y="${Tp+10}" fill="#b0a9c4" font-size="13">買 ${fi(mx)}</text><text x="${W-R+6}" y="${H-B}" fill="#b0a9c4" font-size="13">賣 ${fi(mx)}</text><text x="${L}" y="${H-6}" fill="#b0a9c4" font-size="13">20 天前</text><text x="${W-R}" y="${H-6}" fill="#b0a9c4" font-size="13" text-anchor="end">今天</text>`;
+ }
+}
+const ro=new ResizeObserver(draw);
+function watch(){ro.disconnect();for(const id of ['chart','ichart']){const e=document.getElementById(id);if(e)ro.observe(e)}draw()}
+function renderList(k){
+ if(!wl[k].includes(sel[k]))sel[k]=wl[k][0];
+ sortbar(k);document.getElementById(k+'-cards').innerHTML=cardsHtml(k);
+ const det=document.getElementById(k+'-detail');cur=sel[k]?ALL[sel[k]]:null;
+ det.hidden=!cur;det.innerHTML=cur?(k==='etf'?etfDetail(cur):stkDetail(cur)):'';watch();
+}
+function renderFocus(){
+ const items=wl.etf.concat(wl.stock).map(i=>ALL[i]),pick=[],used=new Set();
+ const short={sun:'晴',cloud:'多雲',rain:'小雨',storm:'雷雨'};
+ const rules=[x=>x.wx!==x.wxY?`天氣轉變：${short[x.wxY]} → ${short[x.wx]}`:'',x=>x.bz&&x.bz.hot?'話題升溫':'',x=>Math.abs(x.fS)>=3?`外資連 ${Math.abs(x.fS)} 天${x.fS>0?'買':'賣'}`:Math.abs(x.tS)>=3?`投信連 ${Math.abs(x.tS)} 天${x.tS>0?'買':'賣'}`:'',x=>wl.pin.includes(x.id)?'你釘選的':''];
+ for(const r of rules)for(const x of items){if(pick.length<6&&!used.has(x.id)){const w=r(x);if(w){pick.push([x,w]);used.add(x.id)}}}
+ items.slice().sort((a,b)=>SEV[b.wx]-SEV[a.wx]).forEach(x=>{if(pick.length<6&&!used.has(x.id)){pick.push([x,'']);used.add(x.id)}});
+ document.getElementById('focus-cards').innerHTML=pick.length?pick.map(([x,w])=>card(x,'',w)).join(''):'<p class="dim">清單是空的，到「自選管理」加入吧。</p>';
+}
+function renderBuzz(){
+ if(REAL){document.getElementById('buzz').innerHTML='<div class="box"><h3>輿情尚未接入</h3><p style="margin:0">下一階段接上 KEYPO 後，這裡會顯示自選清單的聲量與正負面比例，「今日焦點」也會加入「話題升溫」條件。</p></div>';return}
+ document.getElementById('buzz').innerHTML=wl.etf.concat(wl.stock).map(i=>{const x=ALL[i],b=x.bz,m=Math.max(...b.v);
+  return `<div class="bz"><div><b>${x.name}</b> <span class="dim" style="font-size:14px">${x.id}</span>${b.hot?'<span class="hot-tag">話題升溫</span>':''}</div><div class="spark${b.hot?' hot':''}">${b.v.map(h=>`<span style="height:${(h/m*100).toFixed(0)}%"></span>`).join('')}</div><div><div class="senti"><b style="width:${b.p}%;background:#ff8f8f"></b><b style="width:${b.nu}%;background:#5b5475"></b><b style="width:${b.ng}%;background:#3ddc97"></b></div><div class="sl">正面 ${b.p}%　中立 ${b.nu}%　負面 ${b.ng}%</div></div></div>`}).join('');
+}
+const ex={k:'etf',type:'全部',sort:'tv'};
+const EXS={etf:[['tv','日均成交值（高→低）'],['size','規模（大→小）'],['yld','殖利率（高→低）'],['prem','折溢價（低→高）'],['hold','受益人數（多→少）'],['hot','聲量（高→低）']],stock:[['net5','法人 5 日買超'],['yoy','月營收年增率'],['chg','今日漲跌'],['hot','聲量（高→低）']]};
+function renderExplore(){
+ for(const b of document.querySelectorAll('[data-ek]'))b.setAttribute('aria-pressed',b.dataset.ek===ex.k);
+ const ft=document.getElementById('f-type'),fs=document.getElementById('f-sort');
+ const pool=Object.values(ALL).filter(x=>x.kind===ex.k);
+ const types=['全部',...new Set(pool.map(x=>ex.k==='etf'?x.type:x.ind))];
+ if(!types.includes(ex.type))ex.type='全部';
+ const raw={tv:x=>x.tv,size:x=>x.size,yld:x=>x.yld,prem:x=>x.prem==null?null:-x.prem,hold:x=>x.hold,hot:x=>x.bz?x.bz.v[6]:null,net5:x=>x.net5,yoy:x=>x.yoy,chg:x=>x.chg};
+ const opts=EXS[ex.k].filter(([v])=>pool.some(x=>raw[v](x)!=null));
+ if(!opts.some(o=>o[0]===ex.sort))ex.sort=opts[0][0];
+ ft.innerHTML=types.map(t=>`<option${t===ex.type?' selected':''}>${t}</option>`).join('');
+ document.getElementById('f-type-l').firstChild.textContent=ex.k==='etf'?'類型 ':'產業 ';
+ fs.innerHTML=opts.map(([v,l])=>`<option value="${v}"${v===ex.sort?' selected':''}>${l}</option>`).join('');
+ document.getElementById('quick').innerHTML=[['etf','tv','成交值前十'],['etf','hot','ETF 話題升溫'],['stock','net5','法人買超前十'],['stock','hot','股票話題升溫']].filter(([k,s])=>Object.values(ALL).some(x=>x.kind===k&&raw[s](x)!=null)).map(([k,s,l])=>`<button class="btn sm" data-q="${k},${s}">${l}</button>`).join('');
+ const val=x=>{const z=raw[ex.sort](x);return z==null||isNaN(z)?-1e15:z};
+ const rows=pool.filter(x=>ex.type==='全部'||(ex.k==='etf'?x.type:x.ind)===ex.type).sort((a,b)=>val(b)-val(a)).slice(0,10);
+ const hs=pool.some(x=>x.size!=null),hh=pool.some(x=>x.hold!=null);
+ const inWl=x=>wl[x.kind].includes(x.id),btn=x=>inWl(x)?'<button class="btn sm" disabled>已在自選</button>':`<button class="btn sm add" data-add="${x.id}">加入自選</button>`;
+ document.getElementById('ex-table').innerHTML=ex.k==='etf'
+  ?`<tr><th>名稱</th><th>類型</th><th class="n">價格</th><th class="n">折溢價</th><th class="n">殖利率</th>${hs?'<th class="n">規模（億）</th>':''}<th class="n">日均成交值（億）</th>${hh?'<th class="n">受益人數（萬）</th>':''}<th></th></tr>`+rows.map(x=>`<tr><td>${x.name} <span class="dim">${x.id}</span></td><td>${x.type}</td><td class="n">${f2(x.last)}</td><td class="n">${x.prem==null?na:sg(x.prem)}</td><td class="n">${x.yld==null?na:x.yld.toFixed(1)+'%'}</td>${hs?`<td class="n">${x.size==null?na:x.size.toLocaleString('zh-TW')}</td>`:''}<td class="n">${x.tv??na}</td>${hh?`<td class="n">${x.hold??na}</td>`:''}<td>${btn(x)}</td></tr>`).join('')
+  :`<tr><th>名稱</th><th>產業</th><th class="n">價格</th><th class="n">今日漲跌</th><th class="n">法人 5 日（張）</th><th class="n">營收年增</th><th></th></tr>`+rows.map(x=>`<tr><td>${x.name} <span class="dim">${x.id}</span></td><td>${x.ind}</td><td class="n">${f2(x.last)}</td><td class="n ${cls(x.chg)}">${sg(x.chg)}</td><td class="n ${cls(x.net5)}">${x.net5>=0?'+':'−'}${fi(x.net5)}</td><td class="n">${x.yoy==null?na:(x.yoy>0?'+':'')+x.yoy+'%'}</td><td>${btn(x)}</td></tr>`).join('');
+}
+function renderManage(){
+ const q=document.getElementById('ms').value.trim();
+ const hits=q?Object.values(ALL).filter(x=>x.id.includes(q)||x.name.includes(q)||(x.type||x.ind).includes(q)).slice(0,8):[];
+ document.getElementById('sug').innerHTML=q?(hits.length?hits.map(x=>`<div class="li"><span class="t">${x.name} <span class="dim">${x.id}・${x.type||x.ind}</span></span>${wl[x.kind].includes(x.id)?'<button class="btn sm" disabled>已在自選</button>':`<button class="btn sm add" data-add="${x.id}">加入</button>`}</div>`).join(''):`<p class="dim">找不到符合的標的。${REAL?'目前收錄的標的列在 GitHub 的 config/universe.json，要新增請改那個檔案。':'示意版只收錄部分 ETF 與股票。'}</p>`):'';
+ for(const k of ['etf','stock'])document.getElementById('m-'+k).innerHTML=wl[k].length?wl[k].map((i,n)=>{const x=ALL[i],p=wl.pin.includes(i);return `<div class="li"><span class="t">${x.name} <span class="dim">${x.id}</span></span><button class="btn sm" data-pin="${i}" aria-pressed="${p}">${p?'已釘選':'釘選'}</button><button class="btn sm" data-mv="${i},-1" ${n?'':'disabled'} aria-label="上移">上移</button><button class="btn sm" data-mv="${i},1" ${n<wl[k].length-1?'':'disabled'} aria-label="下移">下移</button><button class="btn sm" data-rm="${i}">移除</button></div>`}).join(''):'<p class="dim">還沒有加入任何標的。</p>';
+ document.getElementById('cfg').value=JSON.stringify(wl);
+}
+function renderWords(q){
+ const k=Object.keys(WORDS).filter(w=>!q||w.includes(q)||WORDS[w][0].includes(q));
+ document.getElementById('wl').innerHTML=k.length?k.map(w=>`<div class="w"><h3>${w}</h3><p>${WORDS[w][0]}</p><p class="ex">例：${WORDS[w][1]}</p></div>`).join(''):'<p>找不到這個名詞，換個關鍵字試試。</p>';
+}
+function renderMarket(){
+ const el=document.getElementById('market');
+ let m,line;
+ if(REAL){
+  const M=J.market;if(!M||!Array.isArray(M.f)||!M.f.length){el.hidden=true;return}
+  const L=a=>Number(a[a.length-1])||0;m=[['外資',L(M.f)],['投信',L(M.t)],['自營商',L(M.d)]];
+  const st=(n,a)=>{const k=streak(a.map(Number));return Math.abs(k)>=2?`${n}連 ${Math.abs(k)} 天${k>0?'買超':'賣超'}`:`${n}今天${L(a)>=0?'買超':'賣超'}`};
+  const f=L(M.f),t=L(M.t);
+  line=`${st('外資',M.f)}，${st('投信',M.t)}。${f*t<0?'外資和投信方向相反，看法分歧。':f>0&&t>0?'外資和投信同步買進。':f<0&&t<0?'外資和投信同步賣出。':''}`;
+ }else{m=[['外資',-42.6],['投信',18.3],['自營商',5.1]];line='外資連 3 天賣超，投信持續小買。大戶看法分歧，大盤短線可能震盪。'}
+ el.innerHTML=`<div class="mh"><b>今天大戶怎麼做</b><div class="ml">${T('三大法人')}買賣超（億元）</div></div>`+m.map(([n,v])=>`<div><div class="ml">${n}</div><div class="mv ${cls(v)}">${v>0?'+':v<0?'−':''}${Math.abs(v).toFixed(1)}</div></div>`).join('')+`<p>${line}</p>`;
+}
+function summary(){
+ const E=wl.etf.map(i=>ALL[i]),S=wl.stock.map(i=>ALL[i]);
+ const sun=E.filter(e=>e.wx==='sun').length,rain=E.filter(e=>e.wx==='rain').map(e=>e.id),bull=S.filter(k=>k.wx==='sun').map(k=>k.name),bear=S.filter(k=>k.wx==='rain').map(k=>k.name);
+ document.getElementById('summary').innerHTML=`今天 ${E.length} 檔 ETF 有 <b>${sun} 檔晴天</b>${rain.length?`，${rain.join('、')} 溢價偏高要留意`:''}${S.length?`；股票${bull.length?` ${bull.join('、')} 偏多`:''}${bear.length?`${bull.length?'，':' '}${bear.join('、')} 偏空`:''}${!bull.length&&!bear.length?'都在中性區':''}`:''}。`;
+}
+const VIEWS=['focus','etf','stock','buzz','explore','words','manage'];
+function route(){
+ const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'focus';
+ for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.dataset.v===v);
+ for(const id of VIEWS)document.getElementById('v-'+id).hidden=id!==v;
+ ({focus:renderFocus,etf:()=>renderList('etf'),stock:()=>renderList('stock'),buzz:renderBuzz,explore:renderExplore,words:()=>renderWords(document.getElementById('q').value.trim()),manage:renderManage})[v]();
+}
+function changed(){save('wl',wl);summary();route()}
+if(REAL){
+ document.getElementById('date').textContent=`${String(J.updated||'').replace(/-/g,'/')} 收盤資料・每個交易日 18:30 後更新`;
+ const sm=document.querySelector('.sample');document.getElementById('ex-note').textContent='這是照條件排序的結果，不是推薦。';
+ sm.textContent=`資料來源：${J.source||'FinMind、臺灣證券交易所'}`;sm.style.color='var(--mute)';sm.style.borderColor='var(--line)';
+ document.getElementById('sync-note').textContent='按「複製設定」，貼到 GitHub 的 config/watchlist.json 並儲存，所有裝置和公開頁面就會用這份清單。';
+}else{const d=new Date();document.getElementById('date').textContent=`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} 盤後更新（示意）`}
+renderMarket();summary();route();
+window.addEventListener('hashchange',route);
+document.getElementById('q').addEventListener('input',e=>renderWords(e.target.value.trim()));
+document.getElementById('ms').addEventListener('input',renderManage);
+document.getElementById('f-type').addEventListener('change',e=>{ex.type=e.target.value;renderExplore()});
+document.getElementById('f-sort').addEventListener('change',e=>{ex.sort=e.target.value;renderExplore()});
+const setMode=a=>{document.body.classList.toggle('advmode',a);document.getElementById('m-new').setAttribute('aria-pressed',!a);document.getElementById('m-adv').setAttribute('aria-pressed',a);save('mode',a?'adv':'new');draw()};
+document.getElementById('m-new').onclick=()=>setMode(false);
+document.getElementById('m-adv').onclick=()=>setMode(true);
+if(load('mode','new')==='adv')setMode(true);
+const sheet=document.getElementById('sheet');
+document.getElementById('close').onclick=()=>sheet.hidden=true;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet.hidden=true});
+document.getElementById('copy').onclick=()=>{const t=JSON.stringify(wl),msg=document.getElementById('copied');const fb=()=>{const a=document.getElementById('cfg');a.focus();a.select();msg.textContent='無法自動複製，已幫你選取下方文字，請手動複製。'};try{navigator.clipboard.writeText(t).then(()=>msg.textContent='已複製設定。',fb)}catch(e){fb()}};
+document.getElementById('reset').onclick=()=>{wl=JSON.parse(JSON.stringify(DEF));changed()};
+document.addEventListener('click',e=>{
+ const t=e.target.closest('.term');
+ if(t){const w=WORDS[t.dataset.t];document.getElementById('sh-t').textContent=t.dataset.t;document.getElementById('sh-d').textContent=w[0];document.getElementById('sh-e').textContent='例：'+w[1];sheet.hidden=false;return}
+ const sb=e.target.closest('[data-sort]');if(sb){sortBy[sb.dataset.k]=sb.dataset.sort;save('sort',sortBy);renderList(sb.dataset.k);return}
+ const ek=e.target.closest('[data-ek]');if(ek){ex.k=ek.dataset.ek;renderExplore();return}
+ const qk=e.target.closest('[data-q]');if(qk){const[k,s]=qk.dataset.q.split(',');ex.k=k;ex.sort=s;ex.type='全部';renderExplore();return}
+ const ad=e.target.closest('[data-add]');if(ad){const x=ALL[ad.dataset.add];if(!wl[x.kind].includes(x.id))wl[x.kind].push(x.id);changed();return}
+ const rm=e.target.closest('[data-rm]');if(rm){const i=rm.dataset.rm,k=ALL[i].kind;wl[k]=wl[k].filter(z=>z!==i);wl.pin=wl.pin.filter(z=>z!==i);changed();return}
+ const pn=e.target.closest('[data-pin]');if(pn){const i=pn.dataset.pin;wl.pin=wl.pin.includes(i)?wl.pin.filter(z=>z!==i):wl.pin.concat(i);changed();return}
+ const mv=e.target.closest('[data-mv]');if(mv){const[i,dir]=mv.dataset.mv.split(','),k=ALL[i].kind,a=wl[k],n=a.indexOf(i),m=n+ +dir;if(m>=0&&m<a.length){[a[n],a[m]]=[a[m],a[n]]}changed();return}
+ const c=e.target.closest('.card');
+ if(c){const x=ALL[c.dataset.id];sel[x.kind]=x.id;if(location.hash==='#'+x.kind)renderList(x.kind);else location.hash=x.kind}
+});
+}
+</script>
+</body>
+</html>
